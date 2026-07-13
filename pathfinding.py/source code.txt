@@ -1,0 +1,138 @@
+import heapq
+
+def read_input_file(file_path):
+    with open(file_path, 'r') as file:
+        # Read the first line containing grid dimensions and other parameters
+        first_line = file.readline().strip().split()
+        W, H, GN, SM, TL = map(int, first_line)
+
+        # Read golden points coordinates
+        golden_points = []
+        for _ in range(GN):
+            line = file.readline().strip().split()
+            x, y = map(int, line)
+            # Adjust y-coordinate to match the coordinate system
+            y = H - y - 1
+            golden_points.append((x, y))
+
+        # Read silver points coordinates and values
+        silver_points = {}
+        for _ in range(SM):
+            line = file.readline().strip().split()
+            x, y, value = map(int, line)
+            # Adjust y-coordinate to match the coordinate system
+            y = H - y - 1
+            silver_points[(x, y)] = value
+
+        # Read tile costs
+        tile_costs = {}
+        for _ in range(TL):
+            line = file.readline().strip().split()
+            tile_id, cost = line[0], int(line[1])
+            tile_costs[tile_id] = cost
+
+    return W, H, golden_points, silver_points, tile_costs
+
+def write_output_file(file_path, tiles):
+    with open(file_path, 'w') as file:
+        for idx, tile in enumerate(tiles, start=1):
+            x, y = tile
+            # Adjust y-coordinate to match the coordinate system
+            y = H - y - 1
+            file.write(f"T{idx} {x} {y}\n")
+
+
+
+def dijkstra(graph, start, end):
+    vertices = set(graph.keys())
+    distances = {vertex: float('inf') for vertex in vertices}
+    previous_vertices = {vertex: None for vertex in vertices}
+    distances[start] = 0
+
+    while vertices:
+        current_vertex = min(vertices, key=lambda vertex: distances[vertex])
+        vertices.remove(current_vertex)
+        if distances[current_vertex] == float('inf'):
+            break
+        for neighbor, cost in graph[current_vertex].items():
+            alternative_route = distances[current_vertex] + cost
+            if alternative_route < distances[neighbor]:
+                distances[neighbor] = alternative_route
+                previous_vertices[neighbor] = current_vertex
+
+    path, current_vertex = [], end
+    while current_vertex in previous_vertices and previous_vertices[current_vertex] is not None:
+        path.append(current_vertex)
+        current_vertex = previous_vertices[current_vertex]
+    if path:
+        path.append(current_vertex)
+    else:
+        raise ValueError("End vertex is not reachable from the start vertex")
+
+    return distances[end], path[::-1]
+
+def calculate_score(path, silver_points, tile_costs):
+    total_score = 0
+    visited = set()
+    for i in range(1, len(path)):
+        tile = (path[i-1], path[i])
+        cost = tile_costs.get(tile, 0)
+        if path[i] in visited:
+            cost *= 2  # Double the cost if revisiting a tile
+        total_score -= cost
+        if path[i] in silver_points:
+            total_score += silver_points[path[i]]
+        visited.add(path[i])
+    return total_score
+
+output_file_path = 'output.txt'
+
+# Define the graph based on grid size and tile connections
+def construct_graph(W, H):
+    graph = {}
+    for row in range(H):
+        for col in range(W):
+            vertex = (row, col)
+            neighbors = {}
+            if row > 0:
+                neighbors[(row - 1, col)] = 1  # Assuming vertical movement cost is 1
+            if row < H - 1:
+                neighbors[(row + 1, col)] = 1
+            if col > 0:
+                neighbors[(row, col - 1)] = 1
+            if col < W - 1:
+                neighbors[(row, col + 1)] = 1
+            graph[vertex] = neighbors
+    return graph
+
+# Example usage:
+file_path = '04-drama.txt'  # Path to the input file
+W, H, golden_points, silver_points, tile_costs = read_input_file(file_path)
+print("Grid Width:", W)
+print("Grid Height:", H)
+print("Golden Points:", golden_points)
+print("Silver Points:", silver_points)
+print("Tile Costs:", tile_costs)
+
+# Find the most efficient path
+most_efficient_path = None
+highest_score = float('-inf')
+graph = construct_graph(W, H)
+for i in range(len(golden_points)):
+    for j in range(i + 1, len(golden_points)):
+        start, end = golden_points[i], golden_points[j]
+        try:
+            _, path = dijkstra(graph, start, end)
+            score = calculate_score(path, silver_points, tile_costs)
+            if score > highest_score:
+                most_efficient_path = path
+                highest_score = score
+        except ValueError as e:
+            print(f"Skipping path from {start} to {end} due to error: {str(e)}")
+
+# Write output file
+if most_efficient_path is not None:
+    write_output_file(output_file_path, most_efficient_path)
+    print("Output file generated successfully.")
+else:
+    print("No valid path found.")
